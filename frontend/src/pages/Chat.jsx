@@ -81,10 +81,16 @@ function ChatBox({ id }) {
     { hash } = useLocation();
   const socket = useMemo(
     () =>
-      io(import.meta.env.VITE_SOCKET_URL || "http://localhost:5000", {
-        autoConnect: false,
-        auth: { token: localStorage.token },
-      }),
+      io(
+        import.meta.env.VITE_SOCKET_URL ||
+          (import.meta.env.PROD
+            ? window.location.origin
+            : "http://localhost:5000"),
+        {
+          autoConnect: false,
+          auth: { token: localStorage.token },
+        },
+      ),
     [id],
   );
   useEffect(() => {

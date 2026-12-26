@@ -158,7 +158,7 @@ export default function VideoCall({ socket, requestId, ready }) {
         <video autoPlay muted playsInline ref={local} />
       </div>
       {error && <p className="error">{error}</p>}
-      {status}
+      {status && <span role="status">{status}</span>}
       <div className="row">
         {offer ? (
           <>
