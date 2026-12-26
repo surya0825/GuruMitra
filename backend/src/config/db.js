@@ -5,6 +5,9 @@ const pool = require("mysql2/promise").createPool({
   user: e.DB_USER,
   password: e.DB_PASSWORD,
   database: e.DB_NAME,
+  ssl: e.DB_SSL === "true" || /\.tidbcloud\.com$/i.test(e.DB_HOST || "")
+    ? { rejectUnauthorized: true, verifyIdentity: true, minVersion: "TLSv1.2" }
+    : undefined,
   timezone: "Z",
   connectionLimit: 10,
 });
