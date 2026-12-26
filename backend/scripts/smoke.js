@@ -44,6 +44,11 @@ async function main() {
     assert.equal(user.status, "pending");
     await call("/search?mode=online&subjects=1", token, null, "GET", 403);
     await call("/support", token, { type: "query", message: "Smoke test" });
+    if (role === "mentor") {
+      await call("/admin/users/" + id + "/reject", admin, null, "PATCH");
+      assert.equal((await call("/auth/me", token)).status, "rejected");
+      await call("/mentor/profile", token, null, "GET", 403);
+    }
     await call("/admin/users/" + id + "/approve", admin, null, "PATCH");
     assert.equal((await call("/auth/me", token)).status, "approved");
     accounts.push({ id, token });
@@ -78,12 +83,24 @@ async function main() {
     area: "Kurnool",
     subjects: [1, 2],
   };
+  const online = await call("/search?mode=online&area=Delhi&subjects=1", p);
+  assert(online.some((x) => x.id === id));
+  const rejected = await call("/requests", p, data);
+  await call("/requests/" + rejected.id + "/reject", m, null, "PATCH");
+  await call("/chat/" + rejected.id, p, null, "GET", 403);
   const r = await call("/requests", p, data);
   await call("/requests", p, data, "POST", 409);
   await call("/chat/" + r.id, p, null, "GET", 403);
   await call("/requests/" + r.id + "/accept", m, null, "PATCH");
   await call("/chat/" + r.id, p);
   await call("/chat/" + r.id, other, null, "GET", 403);
+  const demo = await call("/requests/" + r.id + "/demo", p, {
+    scheduled_at: new Date(Date.now() + 86400000).toISOString(),
+  });
+  const demos = await call("/requests/" + r.id + "/demos", m);
+  assert.equal(demos[0].type, "offline");
+  await call("/demos/" + demo.id, m, { status: "cancelled" }, "PATCH");
+  await call("/demos/" + demo.id, p, { status: "done" }, "PATCH", 409);
   await call("/mentor/availability", m, { is_available: false }, "PATCH");
   assert.equal(await search(), undefined);
   console.log("Smoke test passed");

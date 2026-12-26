@@ -1,0 +1,52 @@
+name: GuruMitra integration
+on: [workflow_dispatch, push]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-local-only
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-local-only"
+          --health-interval=5s --health-timeout=5s --health-retries=25
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_NAME: gurumitra
+      DB_PASSWORD: ci-local-only
+      CLIENT_URL: http://localhost:5000
+      SERVE_UI: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and initialize disposable database
+        run: |
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          npm ci --prefix backend
+          MYSQL_PWD="$DB_PASSWORD" mysql -h "$DB_HOST" -u root < database/schema.sql
+          cd backend
+          node scripts/createAdmin.js 9000000009 Demo@123
+          node scripts/seedDemoData.js
+      - name: Start application and check API
+        working-directory: backend
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 48)
+          node server.js > "$RUNNER_TEMP/gurumitra.log" 2>&1 &
+          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://localhost:5000/api/ready
+          node scripts/smoke.js 9000000009 Demo@123
+      - name: Browser workflows and WebRTC
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          python tests/browser.py

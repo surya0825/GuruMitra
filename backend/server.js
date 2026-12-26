@@ -26,6 +26,22 @@ for (const name of [
   "support",
 ])
   app.use("/api", require("./src/routes/" + name));
+app.get("/api/ready", async (req, res) => {
+  try {
+    await require("./src/config/db").query("SELECT id FROM subjects LIMIT 1");
+    res.json({ status: "ready" });
+  } catch {
+    res.status(503).json({ message: "Database unavailable" });
+  }
+});
+if (e.SERVE_UI === "true") {
+  const path = require("node:path");
+  const dist = path.join(__dirname, "../frontend/dist");
+  app.use(require("express").static(dist));
+  app.get(/^(?!\/api(?:\/|$)).*/, (req, res) =>
+    res.sendFile(path.join(dist, "index.html")),
+  );
+}
 app.use((req, res) => res.status(404).json({ message: "Not found" }));
 app.use(require("./src/middleware/errorHandler").errorHandler);
 const io = new (require("socket.io").Server)(server, {

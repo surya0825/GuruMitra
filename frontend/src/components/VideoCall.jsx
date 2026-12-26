@@ -18,12 +18,14 @@ export default function VideoCall({ socket, requestId, ready }) {
   }
   function end(notify = true) {
     generation.current++;
-    if (notify && (pc.current || offer || stream.current)) signal("call_end");
+    if (notify && (pc.current || offer || stream.current || status))
+      signal("call_end");
     pc.current?.close();
     pc.current = null;
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
     if (remote.current) remote.current.srcObject = null;
+    if (local.current) local.current.srcObject = null;
     queue.current = [];
     ring(null);
     set("");
@@ -67,10 +69,12 @@ export default function VideoCall({ socket, requestId, ready }) {
         iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
       }));
       peer.onicecandidate = (e) => {
+        if (peer !== pc.current) return;
         if (e.candidate) signal("ice_candidate", e.candidate.toJSON());
       };
       peer.ontrack = (e) => {
-        if (remote.current) remote.current.srcObject = e.streams[0];
+        if (remote.current && peer === pc.current)
+          remote.current.srcObject = e.streams[0];
       };
       peer.onconnectionstatechange = () => {
         if (peer !== pc.current) return;
@@ -85,19 +89,30 @@ export default function VideoCall({ socket, requestId, ready }) {
       await peer.setLocalDescription(
         incoming ? await peer.createAnswer() : await peer.createOffer(),
       );
+      if (peer !== pc.current) return;
       signal(
         incoming ? "call_answer" : "call_offer",
         peer.localDescription.toJSON(),
       );
-      set(
-        incoming ? "Connecting…" : "Calling… Both people must open this chat.",
-      );
-    } catch {
+      if (peer.connectionState !== "connected")
+        set(
+          incoming
+            ? "Connecting…"
+            : "Calling… Both people must open this chat.",
+        );
+    } catch (err) {
       if (g === generation.current) {
+        const opened = !!stream.current;
         signal("call_end");
         end(false);
         fail(
-          "Could not start video. Allow camera and microphone access on localhost or HTTPS and try again.",
+          err.name === "NotReadableError"
+            ? "Camera or microphone is busy. Close other video apps and retry."
+            : err.name === "NotFoundError"
+              ? "Connect a camera and microphone, then retry."
+              : opened || err.name === "OperationError"
+                ? "Call setup failed. Reopen this chat on both devices and retry."
+                : "Allow camera and microphone access on localhost or HTTPS and try again.",
         );
       }
     }
@@ -158,7 +173,7 @@ export default function VideoCall({ socket, requestId, ready }) {
         <video autoPlay muted playsInline ref={local} />
       </div>
       {error && <p className="error">{error}</p>}
-      {status}
+      {status && <span role="status">{status}</span>}
       <div className="row">
         {offer ? (
           <>

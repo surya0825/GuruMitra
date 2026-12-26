@@ -29,15 +29,27 @@ export function Session({ children }) {
     save(user);
   }
   async function refresh() {
-    save(await api.get("/auth/me"));
+    const token = localStorage.token;
+    const current = await api.get("/auth/me");
+    if (token && token === localStorage.token) save(current);
   }
   useEffect(() => {
+    function sessionChanged(event) {
+      if (event.key === "token" || event.key === null) {
+        sessionStorage.removeItem("mode");
+        window.location.reload();
+      }
+    }
+    window.addEventListener("storage", sessionChanged);
     window.addEventListener("logout", logout);
     if (localStorage.token)
       refresh()
         .catch((e) => localStorage.token && fail(e.message))
         .finally(() => wait(false));
-    return () => window.removeEventListener("logout", logout);
+    return () => {
+      window.removeEventListener("storage", sessionChanged);
+      window.removeEventListener("logout", logout);
+    };
   }, []);
   if (loading) return <main>Restoring session…</main>;
   if (error)
